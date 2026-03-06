@@ -1,4 +1,4 @@
-import { google } from '@ai-sdk/google';
+import { openai } from '@ai-sdk/openai';
 import { streamText, generateText, convertToModelMessages } from 'ai';
 import { SYSTEM_PROMPT } from '@/lib/ai/prompts';
 import { supabase } from '@/lib/supabase';
@@ -24,7 +24,7 @@ const TITLE_PROMPT = `Generate a very short chat title (3–6 words) based on th
 /** Generate a short title via LLM and update the chat row. Runs in background. */
 async function generateChatTitle(chatId: string, firstMessage: string): Promise<void> {
   const { text } = await generateText({
-    model: google('gemini-flash-latest'),
+    model: openai('gpt-4o-mini'),
     system: TITLE_PROMPT,
     prompt: firstMessage.slice(0, 500),
     maxOutputTokens: 30,
@@ -66,7 +66,7 @@ export async function POST(req: Request) {
   }
 
   const result = streamText({
-    model: google('gemini-2.5-flash'),
+    model: openai('gpt-4o-mini'),
     messages: await convertToModelMessages(messages),
     system: SYSTEM_PROMPT,
     async onFinish(event) {

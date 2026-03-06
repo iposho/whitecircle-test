@@ -1,6 +1,5 @@
 import { Chat } from '@/components/chat';
 import { supabase } from '@/lib/supabase';
-import { notFound } from 'next/navigation';
 
 export default async function ChatPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;

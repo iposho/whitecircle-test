@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Skeleton } from '@/components/ui/skeleton';
 
 type Chat = {
     id: string;
@@ -43,7 +44,6 @@ export function Sidebar() {
 
     useEffect(() => {
         let mounted = true;
-        let titleRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
         const fetchChats = async () => {
             setError(null);
@@ -64,11 +64,10 @@ export function Sidebar() {
 
         fetchChats();
 
-        const handleNewChat = () => {
-            fetchChats();
-            if (titleRefreshTimer) clearTimeout(titleRefreshTimer);
-            titleRefreshTimer = setTimeout(() => fetchChats(), 4000);
-        };
+        // Like ChatGPT: on new chat just refetch once so "New chat" appears; title stays default
+        // until next natural refresh (focus, navigate). LLM updates DB in background.
+        const handleNewChat = () => fetchChats();
+
         const handleFocus = () => fetchChats();
 
         window.addEventListener('chat-created', handleNewChat);
@@ -76,7 +75,6 @@ export function Sidebar() {
 
         return () => {
             mounted = false;
-            if (titleRefreshTimer) clearTimeout(titleRefreshTimer);
             window.removeEventListener('chat-created', handleNewChat);
             window.removeEventListener('focus', handleFocus);
         };
@@ -99,7 +97,17 @@ export function Sidebar() {
             <ScrollArea className="flex-1">
                 <div className="p-2 space-y-1">
                     {loading && (
-                        <div className="text-xs text-zinc-500 text-center p-4">Loading...</div>
+                        <div className="space-y-1 p-2">
+                            {[1, 2, 3, 4].map((i) => (
+                                <div key={i} className="flex flex-col gap-1.5 px-3 py-2 rounded-lg min-w-0">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <Skeleton className="h-4 w-4 shrink-0 rounded bg-zinc-800" />
+                                        <Skeleton className="h-4 flex-1 max-w-[85%] rounded bg-zinc-800" />
+                                    </div>
+                                    <Skeleton className="h-3 w-12 ml-7 rounded bg-zinc-800/80" />
+                                </div>
+                            ))}
+                        </div>
                     )}
                     {!loading && error && (
                         <div className="text-xs text-red-400/90 text-center p-4 break-words">

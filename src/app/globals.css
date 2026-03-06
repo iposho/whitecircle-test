@@ -123,4 +123,9 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Подсветка выделения в контенте (чат — тёмный фон) */
+  main ::selection {
+    background-color: rgb(113 113 122); /* zinc-500 */
+    color: white;
+  }
 }
