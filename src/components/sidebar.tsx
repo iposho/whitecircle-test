@@ -1,0 +1,144 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { MessageSquare, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { supabase } from '@/lib/supabase';
+import { cn } from '@/lib/utils';
+import { ScrollArea } from '@/components/ui/scroll-area';
+
+type Chat = {
+    id: string;
+    title: string;
+    created_at: string;
+};
+
+function formatTimeAgo(isoDate: string): string {
+    const date = new Date(isoDate);
+    const now = new Date();
+    const sec = Math.floor((now.getTime() - date.getTime()) / 1000);
+    if (sec < 60) return 'just now';
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `${min} min${min === 1 ? '' : 's'} ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr} hour${hr === 1 ? '' : 's'} ago`;
+    const day = Math.floor(hr / 24);
+    if (day < 7) return `${day} day${day === 1 ? '' : 's'} ago`;
+    const week = Math.floor(day / 7);
+    if (week < 4) return `${week} week${week === 1 ? '' : 's'} ago`;
+    const month = Math.floor(day / 30);
+    if (month < 12) return `${month} month${month === 1 ? '' : 's'} ago`;
+    const year = Math.floor(day / 365);
+    return `${year} year${year === 1 ? '' : 's'} ago`;
+}
+
+export function Sidebar() {
+    const [chats, setChats] = useState<Chat[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+    const pathname = usePathname();
+    const router = useRouter();
+
+    useEffect(() => {
+        let mounted = true;
+        let titleRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+        const fetchChats = async () => {
+            setError(null);
+            const { data, error: err } = await supabase
+                .from('chat')
+                .select('*')
+                .order('created_at', { ascending: false });
+
+            if (!mounted) return;
+            if (err) {
+                setError(err.message);
+                setChats([]);
+            } else if (data) {
+                setChats(data);
+            }
+            setLoading(false);
+        };
+
+        fetchChats();
+
+        const handleNewChat = () => {
+            fetchChats();
+            if (titleRefreshTimer) clearTimeout(titleRefreshTimer);
+            titleRefreshTimer = setTimeout(() => fetchChats(), 4000);
+        };
+        const handleFocus = () => fetchChats();
+
+        window.addEventListener('chat-created', handleNewChat);
+        window.addEventListener('focus', handleFocus);
+
+        return () => {
+            mounted = false;
+            if (titleRefreshTimer) clearTimeout(titleRefreshTimer);
+            window.removeEventListener('chat-created', handleNewChat);
+            window.removeEventListener('focus', handleFocus);
+        };
+    }, []);
+
+    return (
+        <div className="w-64 border-r border-zinc-800 bg-black/90 flex flex-col h-full font-sans">
+            <div className="p-4 flex items-center justify-between border-b border-zinc-800">
+                <h2 className="text-sm font-semibold text-zinc-200">History</h2>
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => router.push('/')}
+                    className="h-8 w-8 text-zinc-400 hover:text-white"
+                >
+                    <Plus size={18} />
+                </Button>
+            </div>
+
+            <ScrollArea className="flex-1">
+                <div className="p-2 space-y-1">
+                    {loading && (
+                        <div className="text-xs text-zinc-500 text-center p-4">Loading...</div>
+                    )}
+                    {!loading && error && (
+                        <div className="text-xs text-red-400/90 text-center p-4 break-words">
+                            {error}
+                        </div>
+                    )}
+                    {!loading && !error && chats.map((chat) => {
+                        const isActive = pathname === `/chat/${chat.id}`;
+                        return (
+                            <Link
+                                key={chat.id}
+                                href={`/chat/${chat.id}`}
+                                className={cn(
+                                    "flex flex-col gap-0.5 px-3 py-2 rounded-lg text-sm transition-colors min-w-0",
+                                    isActive
+                                        ? "bg-zinc-800 text-white"
+                                        : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200"
+                                )}
+                            >
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <MessageSquare size={16} className="shrink-0" />
+                                    <span className="truncate flex-1">{chat.title}</span>
+                                </div>
+                                <div className={cn(
+                                    "text-[10px] uppercase tracking-wider flex justify-end",
+                                    isActive ? "text-zinc-500" : "text-zinc-600"
+                                )}>
+                                    {formatTimeAgo(chat.created_at)}
+                                </div>
+                            </Link>
+                        );
+                    })}
+                    {!loading && !error && chats.length === 0 && (
+                        <div className="text-xs text-zinc-600 text-center p-4">
+                            No previous chats found.
+                        </div>
+                    )}
+                </div>
+            </ScrollArea>
+        </div>
+    );
+}
