@@ -1,13 +1,26 @@
 'use client';
 
-import { useState } from 'react';
-import { useChat } from '@ai-sdk/react';
+import { useState, useRef, useEffect } from 'react';
+import { useChat, type UIMessage } from '@ai-sdk/react';
+import { Send, User, Bot, Loader2, RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { cn } from '@/lib/utils';
 
 export default function Home() {
   const { messages, sendMessage, status } = useChat();
   const [input, setInput] = useState('');
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const isLoading = status === 'submitted' || status === 'streaming';
+
+  // Auto-scroll to bottom of messages
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -15,107 +28,170 @@ export default function Home() {
 
     const messageText = input;
     setInput('');
-    // For AI SDK 6.x, sendMessage is the way to trigger a response
     await sendMessage({ text: messageText });
   };
 
+  /**
+   * Helper to extract text from AI SDK v6+ message parts
+   */
+  const getMessageContent = (m: UIMessage) => {
+    // In AI SDK v6+, messages often use 'parts' for structured content
+    // We access it safely to satisfy both runtime and build-time checks
+    const parts = (m as { parts?: Array<{ type: string; text?: string }> }).parts;
+    
+    if (parts && Array.isArray(parts)) {
+      return parts
+        .filter(part => part.type === 'text')
+        .map(part => part.text || '')
+        .join('');
+    }
+    return m.content || '';
+  };
+
   return (
-    <div className="flex flex-col min-h-screen bg-zinc-50 dark:bg-zinc-950">
+    <div className="flex flex-col h-screen bg-black text-white selection:bg-zinc-800">
       {/* Header */}
-      <header className="sticky top-0 z-10 w-full border-b bg-white/80 backdrop-blur-md dark:bg-zinc-900/80 dark:border-zinc-800">
-        <div className="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
-          <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-            AI Assistant Boilerplate
-          </h1>
-          <div className="flex items-center gap-2">
-            <span className={`h-2 w-2 rounded-full ${status === 'ready' || status === undefined ? 'bg-emerald-500' : status === 'error' ? 'bg-red-500' : 'bg-amber-500 animate-pulse'}`} />
-            <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-              {status === 'streaming' ? 'Thinking...' : status === 'submitted' ? 'Connecting...' : status === 'error' ? 'Error' : 'Ready'}
+      <header className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-black/50 backdrop-blur-xl sticky top-0 z-50">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-full bg-zinc-900 border border-zinc-700 flex items-center justify-center shadow-inner">
+            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          </div>
+          <div>
+            <h1 className="text-sm font-medium text-zinc-100">AI Assistant</h1>
+            <p className="text-[10px] text-zinc-500 uppercase tracking-widest font-bold">
+              Gemini Flash • Streaming
+            </p>
+          </div>
+        </div>
+        
+        <div className="flex items-center gap-2">
+          {messages.length > 0 && (
+            <Button 
+              variant="ghost" 
+              size="icon-sm" 
+              onClick={() => { window.location.reload() }} 
+              disabled={isLoading}
+              className="text-zinc-500 hover:text-white"
+            >
+              <RefreshCw className={cn("size-4", status === 'submitted' && "animate-spin")} />
+            </Button>
+          )}
+          <div className="px-2 py-1 rounded bg-zinc-900/50 border border-zinc-800/50 flex items-center gap-2">
+            <span className={cn(
+              "h-1.5 w-1.5 rounded-full transition-colors",
+              status === 'ready' ? 'bg-emerald-500' : 'bg-amber-500'
+            )} />
+            <span className="text-[10px] font-mono text-zinc-400 capitalize">
+              {status}
             </span>
           </div>
         </div>
       </header>
 
-      {/* Chat Messages */}
-      <main className="flex-1 max-w-4xl w-full mx-auto p-4 space-y-6 overflow-y-auto pb-32">
-        {messages.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-64 text-center space-y-4">
-            <div className="p-4 rounded-full bg-zinc-100 dark:bg-zinc-900">
-              <svg className="w-8 h-8 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-              </svg>
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">How can I help you?</h2>
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">Your conversation will appear here.</p>
-            </div>
-          </div>
-        )}
-
-        {messages.map((m) => (
-          <div
-            key={m.id}
-            className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
-          >
-            <div
-              className={`max-w-[85%] px-4 py-3 rounded-2xl shadow-sm ${
-                m.role === 'user'
-                  ? 'bg-zinc-900 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950'
-                  : 'bg-white border border-zinc-200 text-zinc-900 dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-50'
-              }`}
-            >
-              <div className="text-sm font-medium mb-1 opacity-70 uppercase tracking-tighter text-[10px]">
-                {m.role}
+      {/* Main Chat Area */}
+      <ScrollArea className="flex-1 px-4 md:px-0">
+        <div className="max-w-3xl mx-auto py-10 flex flex-col gap-8">
+          {messages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 text-center space-y-4">
+              <div className="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 inline-block shadow-2xl">
+                <Bot className="size-8 text-zinc-400" />
               </div>
-              <div className="text-sm leading-relaxed whitespace-pre-wrap">
-                {m.parts?.map((part, i) => {
-                  if (part.type === 'text') {
-                    return <span key={i}>{part.text}</span>;
-                  }
-                  if (part.type === 'reasoning') {
-                    return (
-                      <div key={i} className="text-zinc-500 text-xs italic border-l-2 border-zinc-200 pl-2 my-2">
-                        {part.text}
-                      </div>
-                    );
-                  }
-                  return null;
-                })}
+              <div className="space-y-1">
+                <h2 className="text-xl font-medium text-zinc-200">Hello, I&apos;m your AI</h2>
+                <p className="text-sm text-zinc-500 max-w-xs mx-auto">
+                  Ask me anything. I can help with code, questions, or just chat.
+                </p>
               </div>
             </div>
-          </div>
-        ))}
-      </main>
+          ) : (
+            messages.map((m) => {
+              const content = getMessageContent(m);
+              return (
+                <div
+                  key={m.id}
+                  className={cn(
+                    "flex gap-4 group",
+                    m.role === 'user' ? "flex-row-reverse" : "flex-row"
+                  )}
+                >
+                  <div className={cn(
+                    "shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border transition-all",
+                    m.role === 'user' 
+                      ? "bg-zinc-100 border-white text-black" 
+                      : "bg-zinc-900 border-zinc-800 text-zinc-400"
+                  )}>
+                    {m.role === 'user' ? <User size={16} /> : <Bot size={16} />}
+                  </div>
+                  
+                  <div className={cn(
+                    "flex flex-col max-w-[85%] gap-2",
+                    m.role === 'user' ? "items-end" : "items-start"
+                  )}>
+                    <div className={cn(
+                      "px-4 py-3 rounded-2xl text-sm leading-relaxed shadow-sm transition-all whitespace-pre-wrap",
+                      m.role === 'user'
+                        ? "bg-zinc-800 text-zinc-100 rounded-tr-none border border-zinc-700/50"
+                        : "bg-zinc-900/50 text-zinc-300 rounded-tl-none border border-zinc-800"
+                    )}>
+                      {content || <div className="h-4 w-12 bg-zinc-800 animate-pulse rounded" />}
+                    </div>
+                    <span className="text-[10px] text-zinc-600 px-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      {m.role === 'user' ? 'Sent' : 'Digital Assistant'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })
+          )}
+          
+          {/* Status Indicators */}
+          {(status === 'submitted' || status === 'streaming') && (
+            <div className="flex gap-4 items-start">
+              <div className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center bg-zinc-900 border border-zinc-800 text-zinc-400">
+                <Loader2 size={16} className="animate-spin" />
+              </div>
+              <div className="flex flex-col gap-2 max-w-[85%]">
+                <div className="px-4 py-3 rounded-2xl bg-zinc-900/40 border border-zinc-800 text-zinc-500 rounded-tl-none italic text-sm">
+                  {status === 'submitted' ? 'Connecting...' : 'Thinking...'}
+                </div>
+              </div>
+            </div>
+          )}
+          
+          <div ref={scrollRef} className="h-4" />
+        </div>
+      </ScrollArea>
 
-      {/* Input Area */}
-      <div className="fixed bottom-0 left-0 right-0 bg-gradient-to-t from-zinc-50 via-zinc-50 to-transparent dark:from-zinc-950 dark:via-zinc-950 p-4">
-        <div className="max-w-4xl mx-auto">
-          <form
-            onSubmit={handleSubmit}
-            className="relative flex items-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-lg focus-within:ring-2 focus-within:ring-zinc-900 dark:focus-within:ring-zinc-50 transition-all overflow-hidden"
-          >
-            <input
-              className="flex-1 h-14 px-6 bg-transparent border-none outline-none text-sm text-zinc-900 dark:text-zinc-50 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+      {/* Footer / Input Area */}
+      <footer className="w-full border-t border-zinc-800 bg-black/80 backdrop-blur-xl p-4 md:p-6">
+        <div className="max-w-3xl mx-auto relative group">
+          <form onSubmit={handleSubmit} className="relative">
+            <Input
               value={input}
-              placeholder="Ask me anything..."
               onChange={(e) => setInput(e.target.value)}
+              placeholder="Type a message..."
+              className="w-full bg-zinc-900/50 border-zinc-800 hover:border-zinc-700 focus:border-zinc-500 h-14 pl-5 pr-14 rounded-2xl text-base transition-all shadow-inner"
               disabled={isLoading}
             />
-            <button
+            <Button
               type="submit"
-              disabled={isLoading || !input.trim()}
-              className="mr-2 flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 text-zinc-50 hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200 transition-colors"
+              size="icon"
+              className={cn(
+                "absolute right-2 top-2 h-10 w-10 rounded-xl transition-all",
+                input.trim() ? "bg-white text-black hover:bg-zinc-200" : "bg-zinc-800 text-zinc-500"
+              )}
+              disabled={!input.trim() || isLoading}
             >
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 10l7-7m0 0l7 7m-7-7v18" />
-              </svg>
-            </button>
+              <Send size={18} />
+            </Button>
           </form>
-          <p className="mt-3 text-center text-[10px] text-zinc-400 dark:text-zinc-500">
-            Powered by Vercel AI SDK & Google Gemini
-          </p>
+          <div className="mt-2 text-center">
+            <p className="text-[10px] text-zinc-600 uppercase tracking-widest font-medium">
+              Powered by AI SDK 6.0 • Dark Mode Interface
+            </p>
+          </div>
         </div>
-      </div>
+      </footer>
     </div>
   );
 }
